@@ -27,7 +27,31 @@ jobs:
           gradle-version: '8.13'
 
       - name: Build Debug APK (Install-Ready)
-        run: gradle assembleDebug --stacktrace
+        run: |
+          set -o pipefail
+          gradle assembleDebug --no-daemon --stacktrace 2>&1 | tee build.log || {
+            echo "=== Build failed; emitting error annotations ==="
+            python3 -c '
+          import pathlib
+          lines = pathlib.Path("build.log").read_text(errors="replace").splitlines()
+          keys = ("FAILURE:", "What went wrong:", "> Could not", "e: file://", "ERROR:", "Exception:", "is incompatible", "requires", "Unresolved reference", "Execution failed for task", "Minimum supported", "A problem occurred", "Deprecated")
+          out, seen = [], set()
+          for i, line in enumerate(lines):
+              if any(k in line for k in keys):
+                  for j in range(i, min(i + 4, len(lines))):
+                      s = lines[j].strip()
+                      if s and not s.startswith("at ") and s not in seen:
+                          seen.add(s)
+                          out.append(s)
+          if not out:
+              out = [l.strip() for l in lines[-40:] if l.strip()]
+          chunk = max(1, (len(out) + 7) // 8)
+          for idx in range(0, min(len(out), chunk * 8), chunk):
+              msg = " | ".join(out[idx:idx + chunk]).replace("%", "%25").replace("\r", "").replace("\n", "%0A")[:1800]
+              print("::error title=Gradle Build Error::" + msg)
+          '
+            exit 1
+          }
 
       - name: Upload LuminaWall APK
         uses: actions/upload-artifact@v4
