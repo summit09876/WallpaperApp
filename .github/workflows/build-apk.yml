@@ -10,6 +10,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository
@@ -59,3 +61,20 @@ jobs:
           name: LuminaWall-v2-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
+
+      - name: Publish APK to GitHub Releases
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk LuminaWall-v2.0.0.apk
+          TAG="v2.0.0"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" LuminaWall-v2.0.0.apk --clobber
+          else
+            gh release create "$TAG" LuminaWall-v2.0.0.apk \
+              --target "${{ github.sha }}" \
+              --title "LuminaWall v2.0.0" \
+              --notes "Install-ready Android debug APK built automatically from main." \
+              --latest
+          fi
