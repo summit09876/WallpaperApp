@@ -49,18 +49,19 @@ fun SourcesManagerSheet(
     var enabledSet by remember(currentSettings) { mutableStateOf(currentSettings.enabledSources) }
     var unsplashKey by remember(currentSettings) { mutableStateOf(currentSettings.unsplashAccessKey) }
     var pixabayKey by remember(currentSettings) { mutableStateOf(currentSettings.pixabayApiKey) }
+    var wallhavenKey by remember(currentSettings) { mutableStateOf(currentSettings.wallhavenApiKey) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = LuminaColors.SurfaceDark,
+        containerColor = LuminaColors.SurfaceElevated,
         contentColor = Color.White
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .padding(horizontal = 20.dp, vertical = 6.dp)
         ) {
             Text(
                 text = "Wallpaper Sources",
@@ -68,7 +69,7 @@ fun SourcesManagerSheet(
                 color = Color.White
             )
             Text(
-                text = "4 famous 4K sources work instantly free. Add optional free keys for Unsplash & Pixabay.",
+                text = "4 sources work free instantly. Optional keys boost rate limits or unlock Unsplash & Pixabay.",
                 color = LuminaColors.TextSecondary,
                 fontSize = 12.sp,
                 modifier = Modifier.padding(top = 4.dp, bottom = 14.dp)
@@ -77,7 +78,7 @@ fun SourcesManagerSheet(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(390.dp),
+                    .height(410.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(WallpaperSource.entries, key = { it.id }) { source ->
@@ -90,7 +91,7 @@ fun SourcesManagerSheet(
 
                     Surface(
                         shape = RoundedCornerShape(18.dp),
-                        color = Color.White.copy(alpha = 0.04f),
+                        color = LuminaColors.SurfaceGlassLight,
                         border = BorderStroke(
                             1.dp,
                             if (isEnabled && hasKey) LuminaColors.AuroraViolet.copy(alpha = 0.65f) else LuminaColors.CardBorder
@@ -112,23 +113,21 @@ fun SourcesManagerSheet(
                                             text = source.displayName,
                                             color = Color.White,
                                             fontWeight = FontWeight.Bold,
-                                            fontSize = 15.sp
+                                            fontSize = 14.sp
                                         )
                                         Surface(
                                             shape = RoundedCornerShape(6.dp),
-                                            color = if (!source.requiresKey) {
-                                                LuminaColors.EmeraldGlow.copy(alpha = 0.16f)
-                                            } else if (hasKey) {
-                                                LuminaColors.AuroraCyan.copy(alpha = 0.18f)
-                                            } else {
-                                                LuminaColors.AmberGlow.copy(alpha = 0.18f)
+                                            color = when {
+                                                !source.requiresKey -> LuminaColors.EmeraldGlow.copy(alpha = 0.16f)
+                                                hasKey -> LuminaColors.AuroraCyan.copy(alpha = 0.18f)
+                                                else -> LuminaColors.AmberGlow.copy(alpha = 0.18f)
                                             }
                                         ) {
                                             Text(
                                                 text = when {
-                                                    !source.requiresKey -> "Instant Free"
-                                                    hasKey -> "Key Active"
-                                                    else -> "Free Key Optional"
+                                                    !source.requiresKey -> "Free"
+                                                    hasKey -> "Active"
+                                                    else -> "Key Optional"
                                                 },
                                                 color = when {
                                                     !source.requiresKey -> LuminaColors.EmeraldGlow
@@ -145,7 +144,7 @@ fun SourcesManagerSheet(
                                     Text(
                                         text = source.description,
                                         color = LuminaColors.TextSecondary,
-                                        fontSize = 12.sp
+                                        fontSize = 11.sp
                                     )
                                 }
                                 Switch(
@@ -162,19 +161,26 @@ fun SourcesManagerSheet(
                                 )
                             }
 
+                            if (source == WallpaperSource.WALLHAVEN && isEnabled) {
+                                Spacer(modifier = Modifier.height(10.dp))
+                                OutlinedTextField(
+                                    value = wallhavenKey,
+                                    onValueChange = { wallhavenKey = it },
+                                    singleLine = true,
+                                    label = { Text("Optional Wallhaven Key (higher limits)", fontSize = 11.sp) },
+                                    colors = keyFieldColors(),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+
                             if (source == WallpaperSource.UNSPLASH && isEnabled) {
                                 Spacer(modifier = Modifier.height(10.dp))
                                 OutlinedTextField(
                                     value = unsplashKey,
                                     onValueChange = { unsplashKey = it },
                                     singleLine = true,
-                                    label = { Text("Unsplash Access Key (unsplash.com/developers)", fontSize = 11.sp) },
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = LuminaColors.AuroraCyan,
-                                        unfocusedBorderColor = LuminaColors.CardBorder,
-                                        focusedTextColor = Color.White,
-                                        unfocusedTextColor = Color.White
-                                    ),
+                                    label = { Text("Unsplash Access Key (${source.keyUrlHint})", fontSize = 11.sp) },
+                                    colors = keyFieldColors(),
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             }
@@ -185,13 +191,8 @@ fun SourcesManagerSheet(
                                     value = pixabayKey,
                                     onValueChange = { pixabayKey = it },
                                     singleLine = true,
-                                    label = { Text("Pixabay API Key (pixabay.com/api/docs)", fontSize = 11.sp) },
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = LuminaColors.AuroraCyan,
-                                        unfocusedBorderColor = LuminaColors.CardBorder,
-                                        focusedTextColor = Color.White,
-                                        unfocusedTextColor = Color.White
-                                    ),
+                                    label = { Text("Pixabay API Key (${source.keyUrlHint})", fontSize = 11.sp) },
+                                    colors = keyFieldColors(),
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             }
@@ -207,7 +208,8 @@ fun SourcesManagerSheet(
                         SourceSettings(
                             enabledSources = enabledSet,
                             unsplashAccessKey = unsplashKey.trim(),
-                            pixabayApiKey = pixabayKey.trim()
+                            pixabayApiKey = pixabayKey.trim(),
+                            wallhavenApiKey = wallhavenKey.trim()
                         )
                     )
                 },
@@ -218,11 +220,19 @@ fun SourcesManagerSheet(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(54.dp)
+                    .height(52.dp)
             ) {
-                Text("Save & Refresh Wallpapers", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text("Save & Refresh Feed", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
             }
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
         }
     }
 }
+
+@Composable
+private fun keyFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = LuminaColors.AuroraCyan,
+    unfocusedBorderColor = LuminaColors.CardBorderStrong,
+    focusedTextColor = Color.White,
+    unfocusedTextColor = Color.White
+)

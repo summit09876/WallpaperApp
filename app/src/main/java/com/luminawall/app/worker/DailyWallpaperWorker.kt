@@ -12,6 +12,9 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.luminawall.app.data.WallpaperRepository
 import com.luminawall.app.model.AutoWallpaperConfig
+import com.luminawall.app.model.FeedQuery
+import com.luminawall.app.model.OrientationFilter
+import com.luminawall.app.model.SortOrder
 import com.luminawall.app.util.DeviceDisplayInspector
 import com.luminawall.app.util.ImageProcessor
 import java.util.concurrent.TimeUnit
@@ -27,24 +30,34 @@ class DailyWallpaperWorker(
         val config = repo.getAutoConfig()
         val device = DeviceDisplayInspector.inspect(applicationContext)
         val category = repo.pickRandomCategoryForAuto(config)
-        val seed = repo.getDailySeed(offset = Random.nextInt(1, 500))
+        val seed = repo.generateSeed(salt = Random.nextInt(1, 5000))
+        val page = Random.nextInt(1, 5)
 
-        val wallpapers = repo.fetchWallpapers(
-            category = category,
+        val feed = repo.fetchFeed(
+            query = FeedQuery(
+                category = category,
+                sortOrder = SortOrder.RANDOM,
+                orientationFilter = if (config.matchDeviceOrientation) OrientationFilter.AUTO else OrientationFilter.ANY,
+                page = page,
+                seed = seed
+            ),
             device = device,
-            matchDeviceOrientation = config.matchDeviceOrientation,
-            seed = seed
+            prioritizeUnseen = true
         )
 
-        val chosen = wallpapers.randomOrNull() ?: return Result.retry()
+        val chosen = feed.items.firstOrNull() ?: return Result.retry()
         val applied = ImageProcessor.applyWallpaper(
             context = applicationContext,
             wallpaper = chosen,
             target = config.target,
-            device = device
+            device = device,
+            targetWidthOverride = config.savedDeviceWidth,
+            targetHeightOverride = config.savedDeviceHeight
         )
 
         return if (applied.isSuccess) {
+            repo.markSeen(listOf(chosen.id))
+            repo.recordHistory(chosen, "Auto-Applied (${config.target.label})")
             repo.saveAutoConfig(
                 config.copy(
                     lastAppliedTimestamp = System.currentTimeMillis(),
@@ -71,6 +84,7 @@ class DailyWallpaperWorker(
                 .setRequiredNetworkType(
                     if (config.wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED
                 )
+                .setRequiresCharging(config.chargingOnly)
                 .build()
 
             val request = PeriodicWorkRequestBuilder<DailyWallpaperWorker>(
