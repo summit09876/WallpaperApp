@@ -5,20 +5,19 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Collections
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -42,15 +41,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.luminawall.app.ui.WallpaperViewModel
+import com.luminawall.app.ui.components.FilterBottomSheet
 import com.luminawall.app.ui.components.SourcesManagerSheet
 import com.luminawall.app.ui.components.WallpaperDetailOverlay
 import com.luminawall.app.ui.theme.LuminaColors
 
 private enum class MainTab(val label: String, val icon: ImageVector) {
     DISCOVER("Discover", Icons.Rounded.Explore),
-    CATEGORIES("Explore", Icons.Rounded.GridView),
-    AUTO_DAILY("Auto Daily", Icons.Rounded.AutoAwesome),
-    FAVORITES("Vault", Icons.Rounded.Favorite)
+    COLLECTIONS("Collections", Icons.Rounded.Collections),
+    AUTO("Auto", Icons.Rounded.AutoAwesome),
+    VAULT("Vault", Icons.Rounded.Favorite)
 }
 
 @Composable
@@ -67,7 +67,7 @@ fun MainScreen(vm: WallpaperViewModel = viewModel()) {
     }
 
     Scaffold(
-        containerColor = LuminaColors.Obsidian,
+        containerColor = LuminaColors.VoidBlack,
         snackbarHost = {
             SnackbarHost(
                 hostState = snackbarHostState,
@@ -82,35 +82,53 @@ fun MainScreen(vm: WallpaperViewModel = viewModel()) {
                     onSelectCategory = vm::selectCategory,
                     onSelectSourceFilter = vm::selectSourceFilter,
                     onOpenSourcesManager = vm::openSourcesManager,
-                    onShuffle = vm::shuffleDailyFeed,
-                    onToggleDeviceMatch = vm::toggleMatchDeviceScreen,
-                    onOpenWallpaper = vm::openWallpaper,
+                    onOpenFilters = vm::openFilterSheet,
+                    onResetFilters = vm::resetAllFilters,
+                    onToggleSearch = vm::toggleSearchBar,
+                    onSearchInput = vm::updateSearchInput,
+                    onSubmitSearch = vm::submitSearch,
+                    onRefresh = vm::refreshFreshWallpapers,
+                    onSurprise = vm::surpriseShuffle,
+                    onRetry = { vm.fetchFirstPage(resetHero = false) },
+                    onLoadMore = vm::loadNextPage,
+                    onOpenPreview = vm::openPreview,
                     onToggleFavorite = vm::toggleFavorite
                 )
 
-                MainTab.CATEGORIES -> CategoriesScreen(
+                MainTab.COLLECTIONS -> CategoriesScreen(
+                    covers = state.categoryCovers,
                     onOpenCategory = { cat ->
                         vm.selectCategory(cat)
+                        activeTab = MainTab.DISCOVER
+                    },
+                    onOpenColorMood = { color ->
+                        vm.selectColorFilter(color)
                         activeTab = MainTab.DISCOVER
                     }
                 )
 
-                MainTab.AUTO_DAILY -> AutoDailyScreen(
+                MainTab.AUTO -> AutoDailyScreen(
                     state = state,
                     onToggleEnabled = vm::updateAutoEnabled,
                     onSelectTarget = vm::updateAutoTarget,
                     onSelectInterval = vm::updateAutoInterval,
                     onToggleCategory = vm::toggleAutoCategory,
                     onToggleWifiOnly = vm::updateAutoWifiOnly,
+                    onToggleChargingOnly = vm::updateAutoChargingOnly,
                     onToggleMatchOrientation = vm::updateAutoMatchOrientation,
                     onApplyRandomNow = vm::applyRandomDailyNow,
-                    onOpenSourcesManager = vm::openSourcesManager
+                    onOpenSourcesManager = vm::openSourcesManager,
+                    onClearSeenMemory = vm::clearSeenHistory,
+                    onOpenHistoryPreview = vm::openPreview
                 )
 
-                MainTab.FAVORITES -> FavoritesScreen(
+                MainTab.VAULT -> FavoritesScreen(
                     favorites = state.favorites,
-                    onOpenWallpaper = vm::openWallpaper,
-                    onToggleFavorite = vm::toggleFavorite
+                    history = state.history,
+                    onOpenPreview = vm::openPreview,
+                    onToggleFavorite = vm::toggleFavorite,
+                    onClearFavorites = vm::clearFavorites,
+                    onClearHistory = vm::clearHistory
                 )
             }
 
@@ -120,25 +138,42 @@ fun MainScreen(vm: WallpaperViewModel = viewModel()) {
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(horizontal = 18.dp, vertical = 14.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
             )
         }
     }
 
-    state.selectedWallpaper?.let { selected ->
+    if (state.isPreviewOpen) {
         WallpaperDetailOverlay(
-            wallpaper = selected,
+            feed = state.previewFeed,
+            startIndex = state.previewStartIndex,
             deviceInfo = state.deviceInfo,
             presets = state.downloadPresets,
-            isFavorite = state.favorites.any { it.id == selected.id },
+            favorites = state.favorites,
             isApplying = state.isApplying,
             downloadProgress = state.downloadProgress,
-            onDismiss = vm::closeWallpaper,
-            onToggleFavorite = { vm.toggleFavorite(selected) },
-            onApply = { target -> vm.applyWallpaper(selected, target) },
-            onDownloadPresets = { chosen, format, cropMode ->
-                vm.downloadForMultipleDevices(selected, chosen, format, cropMode)
+            onDismiss = vm::closePreview,
+            onToggleFavorite = vm::toggleFavorite,
+            onApply = vm::applyWallpaper,
+            onDownloadPresets = vm::downloadForMultipleDevices,
+            onMessage = vm::showMessage,
+            onFilterByColor = { hexColor ->
+                vm.closePreview()
+                vm.showMessage("Copied palette color $hexColor")
             }
+        )
+    }
+
+    if (state.showFilterSheet) {
+        FilterBottomSheet(
+            currentSort = state.sortOrder,
+            currentOrientation = state.orientationFilter,
+            currentColor = state.colorFilter,
+            currentSource = state.selectedSourceFilter,
+            sourceSettings = state.sourceSettings,
+            onDismiss = vm::closeFilterSheet,
+            onApply = vm::applyFilters,
+            onReset = vm::resetAllFilters
         )
     }
 
@@ -158,46 +193,45 @@ private fun FloatingGlassNavBar(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(30.dp),
-        color = Color(0xEB101422),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
-        shadowElevation = 18.dp,
+        shape = RoundedCornerShape(28.dp),
+        color = Color(0xEC0C0F19),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.13f)),
+        shadowElevation = 20.dp,
         modifier = modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .padding(horizontal = 6.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
             MainTab.entries.forEach { tab ->
                 val selected = tab == activeTab
-                Row(
+                Column(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(22.dp))
+                        .weight(1f)
+                        .clip(RoundedCornerShape(20.dp))
                         .background(
-                            if (selected) LuminaColors.AuroraViolet.copy(alpha = 0.28f) else Color.Transparent
+                            if (selected) LuminaColors.AuroraViolet.copy(alpha = 0.24f) else Color.Transparent
                         )
                         .clickable { onSelectTab(tab) }
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Icon(
                         imageVector = tab.icon,
                         contentDescription = tab.label,
                         tint = if (selected) LuminaColors.AuroraCyan else LuminaColors.TextSecondary,
-                        modifier = Modifier.size(21.dp)
+                        modifier = Modifier.size(20.dp)
                     )
-                    if (selected) {
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = tab.label,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp
-                        )
-                    }
+                    Text(
+                        text = tab.label,
+                        color = if (selected) Color.White else LuminaColors.TextSecondary,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        fontSize = 10.sp
+                    )
                 }
             }
         }

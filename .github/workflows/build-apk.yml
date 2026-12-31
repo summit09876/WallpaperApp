@@ -58,7 +58,7 @@ jobs:
       - name: Upload LuminaWall APK
         uses: actions/upload-artifact@v4
         with:
-          name: LuminaWall-v2-APK
+          name: LuminaWall-v3-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
 
@@ -67,14 +67,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk LuminaWall-v2.0.0.apk
-          TAG="v2.0.0"
+          cp app/build/outputs/apk/debug/app-debug.apk LuminaWall-v3.0.0.apk
+          TAG="v3.0.0"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" LuminaWall-v2.0.0.apk --clobber
+            gh release upload "$TAG" LuminaWall-v3.0.0.apk --clobber
           else
-            gh release create "$TAG" LuminaWall-v2.0.0.apk \
+            gh release create "$TAG" LuminaWall-v3.0.0.apk \
               --target "${{ github.sha }}" \
-              --title "LuminaWall v2.0.0" \
-              --notes "Install-ready Android debug APK built automatically from main." \
+              --title "LuminaWall v3.0.0" \
+              --notes "Major v3 redesign: modern OLED UI, Spotlight carousel, real live search & filters, fixed category engines, anti-repeat seen memory, infinite scroll, and immersive swipeable Preview Studio with live Dim/Blur/Saturation baking." \
               --latest
           fi
