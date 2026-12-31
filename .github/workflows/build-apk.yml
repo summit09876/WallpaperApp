@@ -1,0 +1,80 @@
+name: Build LuminaWall APK
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle 8.13
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
+      - name: Build Debug APK (Install-Ready)
+        run: |
+          set -o pipefail
+          gradle assembleDebug --no-daemon --stacktrace 2>&1 | tee build.log || {
+            echo "=== Build failed; emitting error annotations ==="
+            python3 -c '
+          import pathlib
+          lines = pathlib.Path("build.log").read_text(errors="replace").splitlines()
+          keys = ("FAILURE:", "What went wrong:", "> Could not", "e: file://", "ERROR:", "Exception:", "is incompatible", "requires", "Unresolved reference", "Execution failed for task", "Minimum supported", "A problem occurred", "Deprecated")
+          out, seen = [], set()
+          for i, line in enumerate(lines):
+              if any(k in line for k in keys):
+                  for j in range(i, min(i + 4, len(lines))):
+                      s = lines[j].strip()
+                      if s and not s.startswith("at ") and s not in seen:
+                          seen.add(s)
+                          out.append(s)
+          if not out:
+              out = [l.strip() for l in lines[-40:] if l.strip()]
+          chunk = max(1, (len(out) + 7) // 8)
+          for idx in range(0, min(len(out), chunk * 8), chunk):
+              msg = " | ".join(out[idx:idx + chunk]).replace("%", "%25").replace("\r", "").replace("\n", "%0A")[:1800]
+              print("::error title=Gradle Build Error::" + msg)
+          '
+            exit 1
+          }
+
+      - name: Upload LuminaWall APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: LuminaWall-v2-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
+
+      - name: Publish APK to GitHub Releases
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk LuminaWall-v2.0.0.apk
+          TAG="v2.0.0"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" LuminaWall-v2.0.0.apk --clobber
+          else
+            gh release create "$TAG" LuminaWall-v2.0.0.apk \
+              --target "${{ github.sha }}" \
+              --title "LuminaWall v2.0.0" \
+              --notes "Install-ready Android debug APK built automatically from main." \
+              --latest
+          fi
