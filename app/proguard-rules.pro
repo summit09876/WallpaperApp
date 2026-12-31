@@ -1,0 +1,3 @@
+-keepattributes Signature,InnerClasses,EnclosingMethod
+-keep class com.luminawall.app.model.** { *; }
+-keep class com.luminawall.app.worker.** { *; }
